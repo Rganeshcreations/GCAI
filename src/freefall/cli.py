@@ -1500,15 +1500,12 @@ async def _listen_async(args, cfg: Config) -> int:
             return
         print(f"voice command: {text}")
         if args.live:
-            if split_spec(cfg.provider)[0] == "fake":
-                print(f"refusing live command: {cfg.provider} is a scripted model; re-arming")
-                return
             print("LIVE mode moves your mouse and types on this computer. Esc twice stops it.")
             from .safety.terminal import ask_line
 
             try:
                 answer = ask_line("Type 'live' to continue: ")
-            except (EOFError, Exception) as exc:
+            except Exception as exc:
                 print(f"live command not authorized ({type(exc).__name__}); re-arming")
                 return
             if answer.strip() != "live":
