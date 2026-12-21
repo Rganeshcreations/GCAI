@@ -118,6 +118,10 @@ text provider and defaults for the others. To test just one model, use
 `freefall doctor --ping --ping-spec gemini:YOUR_MODEL_ID`. A ping that returns no text within
 20 tokens is inconclusive about model access and appears as a failed check.
 
+## Freefall 2.0 development handoff
+
+Working on the Freefall 2.0 agent foundation? See the [Claude Code handoff and remaining-work checklist](docs/CLAUDE_HANDOFF.md) for the verified project scope, completed foundations, open tasks, safety requirements and acceptance tests. The [delivery tracker](docs/FREEFALL_2_DELIVERY_TRACKER.md) records implementation progress.
+
 ## How it works
 
 <p align="center">
