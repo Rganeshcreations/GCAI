@@ -21,9 +21,9 @@ This tracker is intentionally evidence-based. Check an item only after the code,
 - [ ] Versioned activation/autonomy configuration with backwards-compatible migration and explicit connection from local wake detection into the existing realtime session.
 - [ ] Local wake-word model for “Hey Freefall”, licensed and checksummed (no trained model or provenance supplied; optional SHA-256 pinning is implemented).
 - [x] Missing model/runtime produces a clear unavailable state; optional expected SHA-256 is validated before model loading.
-- [ ] Device selection and device-loss recovery.
+- [x] Explicit microphone input selection by sounddevice index or exact name; [ ] device-loss recovery.
 - [ ] Local wake-word loop, bounded buffering, VAD, STT handoff.
-- [x] Wake-session cancellation and guarded live command entry are implemented; hardware-level microphone release and full emergency-stop validation remain open.
+- [x] Wake-session cancellation, guarded live command entry and deterministic microphone generator cleanup are implemented; hardware-level device-loss and full emergency-stop validation remain open.
 - [ ] Optional speech output and interruption of speech output.
 - [ ] Microphone indicator and privacy controls.
 
