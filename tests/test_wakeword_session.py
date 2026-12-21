@@ -30,7 +30,7 @@ def test_returns_to_standby_after_real_vad_command():
         yield b"\x00\x00" * 480, 16_000
         pcm = voiced_and_silence()
         for i in range(0, len(pcm), 960):
-            yield pcm[i:i + 960], 16_000
+            yield pcm[i : i + 960], 16_000
         yield b"\x00\x00" * 480, 16_000
 
     async def handle(pcm, rate):
@@ -81,7 +81,7 @@ def test_handler_error_is_propagated_and_session_stops():
         yield b"\x00\x00" * 480, 16_000
         pcm = voiced_and_silence()
         for i in range(0, len(pcm), 960):
-            yield pcm[i:i + 960], 16_000
+            yield pcm[i : i + 960], 16_000
 
     runner = session.PersistentWakeSession(Detector(), handle)
     with pytest.raises(RuntimeError, match="handler failed"):
@@ -92,19 +92,54 @@ def test_handler_error_is_propagated_and_session_stops():
 def test_source_is_drained_while_handler_runs():
     async def scenario():
         finished = asyncio.Event()
+
         async def handle(pcm, rate):
             await asyncio.sleep(0)
             finished.set()
+
         async def source():
             yield b"\x00\x00" * 480, 16_000
             pcm = voiced_and_silence()
             for i in range(0, len(pcm), 960):
-                yield pcm[i:i + 960], 16_000
+                yield pcm[i : i + 960], 16_000
             # These chunks must still be consumed while the command runs.
             for _ in range(10):
                 yield b"\x00\x00" * 480, 16_000
+
         runner = session.PersistentWakeSession(Detector(), handle)
         await runner.run(source())
         assert finished.is_set()
         assert runner.state == "stopped"
+
+    asyncio.run(scenario())
+
+
+def test_stop_cancels_in_flight_handler():
+    async def scenario():
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+        runner = session.PersistentWakeSession(Detector(), lambda *_: asyncio.sleep(0))
+
+        async def handle(pcm, rate):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+
+        async def source():
+            yield b"\x00\x00" * 480, 16_000
+            pcm = voiced_and_silence()
+            for i in range(0, len(pcm), 960):
+                yield pcm[i : i + 960], 16_000
+            await started.wait()
+            runner.stop()
+            yield b"\x00\x00" * 480, 16_000
+
+        runner.on_command = handle
+        await runner.run(source())
+        assert cancelled.is_set()
+        assert runner.state == "stopped"
+
     asyncio.run(scenario())

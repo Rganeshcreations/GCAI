@@ -118,6 +118,10 @@ text provider and defaults for the others. To test just one model, use
 `freefall doctor --ping --ping-spec gemini:YOUR_MODEL_ID`. A ping that returns no text within
 20 tokens is inconclusive about model access and appears as a failed check.
 
+## Freefall 2.0 development handoff
+
+Working on the Freefall 2.0 agent foundation? See the [Claude Code handoff and remaining-work checklist](docs/CLAUDE_HANDOFF.md) for the verified project scope, completed foundations, open tasks, safety requirements and acceptance tests. The [delivery tracker](docs/FREEFALL_2_DELIVERY_TRACKER.md) records implementation progress.
+
 ## How it works
 
 <p align="center">
@@ -399,6 +403,8 @@ Run `freefall serve` with the app connected and the MCP server drives the app th
 Decision models (`--decider`): `openai:gpt-6-luna` (OpenAI Decisions API), `structured:<provider string>` (JSON answers from any provider above), `jev` (TypeSafe), `jev:openrouter:typesafe/jev-1.14` (Jev through OpenRouter's Decisions API, same OpenRouter key as the planner), `nemotron` (NVIDIA Nemotron 3.5 Decision 8B on your own vLLM or SGLang server, no key, text only: frames are not sent, the safety gate keeps its offline check as a floor, a malformed or empty reply asks instead of running, and Live mode's `check` tool and MCP `decide` do not work; `FREEFALL_NEMOTRON_BASE_URL`, default `http://127.0.0.1:8000/v1`), `local` (offline heuristics, used when no key is set).
 
 With `run --voice`, Freefall keeps listening if speech-to-text fails or the decision model cannot tell whether you were addressing it. While waiting for the first request, it reports each kind of failure once and points you to `--stt` or `--decider`.
+
+**Persistent local wake word (experimental).** Install the optional runtime with `pip install -e '.[voice,wakeword]'`, provide a trained and compatible “Hey Freefall” ONNX model through `FREEFALL_WAKEWORD_MODEL`, optionally pin its expected digest with `FREEFALL_WAKEWORD_SHA256`, then run `freefall listen` (or select a specific input with `freefall listen --mic-device "Microphone Name"`; a numeric sounddevice index is also accepted). When the digest is configured, a mismatch or malformed value fails closed before model loading. The microphone audio is processed locally by the wake-word detector; after a wake phrase, the command audio is transcribed using the configured `--stt` service. The listener defaults to dry-run and never injects input. To opt into real input, use `freefall listen --live`: each recognized command enters the existing guarded live planner and requires its ordinary interactive live confirmation and safety checks. The emergency-stop input monitor is mandatory in this mode. A wake phrase is not authorization. If a trained model is not supplied, the listener exits with a clear unavailable message; no model weights are bundled or implied by this repository.
 
 With `run --voice-file`, the decision model checks whether you were addressing Freefall. If the model gives no answer, Freefall skips that utterance and keeps listening. When the file ends without an accepted request, the command exits with code 3 if transcription or a decision failed, or code 1 for silence or background speech alone.
 

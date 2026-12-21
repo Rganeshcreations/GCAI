@@ -842,6 +842,28 @@ def cmd_doctor(args) -> int:
     print_report(f"Pointer lane: {point_line}", rest="  ")
     voice_line, voice_fix = voice_check(cfg)
     print_report(f"Voice (speech-to-text): {voice_line}", rest="  ")
+    from .audio.wakeword import MODEL_ENV, SHA256_ENV
+
+    wakeword_path = os.environ.get(MODEL_ENV, "").strip()
+    if not wakeword_path:
+        wakeword_line = f"not configured ({MODEL_ENV} is unset)"
+    elif not Path(wakeword_path).expanduser().is_file():
+        wakeword_line = f"model missing at {Path(wakeword_path).expanduser()}"
+    else:
+        try:
+            import importlib.util
+
+            runtime_ok = importlib.util.find_spec("openwakeword") is not None
+            numpy_ok = importlib.util.find_spec("numpy") is not None
+        except (ImportError, ValueError):
+            runtime_ok = numpy_ok = False
+        if not runtime_ok or not numpy_ok:
+            wakeword_line = "model found; runtime unavailable (install freefall[wakeword])"
+        elif os.environ.get(SHA256_ENV):
+            wakeword_line = "model and optional SHA-256 pin configured; verified when listener starts"
+        else:
+            wakeword_line = "model found; no SHA-256 pin configured"
+    print_report(f"Wake word (local): {wakeword_line}", rest="  ")
     plan_line, plan_fix = chatgpt_plan_check(cfg)
     print_report(f"ChatGPT plan: {plan_line}", rest="  ")
     print_report("Agent CLIs signed in on this Mac (their own status command only):")
@@ -1444,13 +1466,23 @@ class _ExactArgs(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
 
 
-
 async def _listen_async(args, cfg: Config) -> int:
-    """Persistent wake-word listener. Every accepted command remains dry-run."""
+    """Persistent local wake-word listener with dry-run by default.
+
+    --live opts into the existing guarded live planner for each recognized
+    command. The ordinary live-mode confirmation and safety gate still apply;
+    hearing the wake phrase is never consent to inject input.
+    """
     from types import SimpleNamespace
     from .audio import OpenWakeWordDetector, PersistentWakeSession, make_stt, mic_chunks
     from .audio.stt import missing_key
 
+    if args.live and args.no_tap:
+        print("refusing --live: the emergency-stop input monitor is required", file=sys.stderr)
+        return 2
+    if args.live and split_spec(cfg.provider)[0] == "fake":
+        print(f"refusing --live: {cfg.provider} is a scripted model that does not inspect the screen", file=sys.stderr)
+        return 2
     try:
         detector = OpenWakeWordDetector(threshold=args.wake_threshold)
         stt = make_stt(cfg.stt, cfg)
@@ -1467,13 +1499,43 @@ async def _listen_async(args, cfg: Config) -> int:
             print("voice: no speech recognized; re-arming")
             return
         print(f"voice command: {text}")
-        run_args = SimpleNamespace(
-            live=False, quiet=args.quiet, capture_backend=args.capture_backend,
-            no_tap=args.no_tap, no_confirm=False, text=text, voice=False, voice_file=None,
-        )
-        await _run_async(run_args, cfg)
+        if args.live:
+            print("LIVE mode moves your mouse and types on this computer. Esc twice stops it.")
+            from .safety.terminal import ask_line
 
-    session = PersistentWakeSession(detector, handle)
+            try:
+                answer = ask_line("Type 'live' to continue: ")
+            except Exception as exc:
+                print(f"live command not authorized ({type(exc).__name__}); re-arming")
+                return
+            if answer.strip() != "live":
+                print("live command aborted; re-arming")
+                return
+            cfg.dry_run = False
+        run_args = SimpleNamespace(
+            live=args.live,
+            quiet=args.quiet,
+            capture_backend=args.capture_backend,
+            no_tap=args.no_tap,
+            no_confirm=False,
+            yes_live=False,
+            text=text,
+            voice=False,
+            voice_file=None,
+        )
+        result = await _run_async(run_args, cfg)
+        print(f"wake command finished (exit={result}); re-arming")
+
+    def show_audio_state(state: str) -> None:
+        labels = {
+            "standby": "MIC ON · local wake detection · standby",
+            "armed": "MIC ON · wake phrase detected · listening for command",
+            "processing": "MIC ON · processing command · wake detection paused",
+            "stopped": "MIC OFF · listener stopped",
+        }
+        print(labels.get(state, f"MIC · {state}"), flush=True)
+
+    session = PersistentWakeSession(detector, handle, on_state=show_audio_state)
     from .act.interrupt import UserInputMonitor
     from .safety import KillSwitch
 
@@ -1483,11 +1545,24 @@ async def _listen_async(args, cfg: Config) -> int:
         monitor = UserInputMonitor(killswitch, on_kill=session.stop).start()
         if monitor.error:
             print(f"warning: {monitor.error}; use Ctrl+C to stop")
+            if args.live:
+                monitor.stop()
+                print("refusing --live: emergency-stop monitoring is unavailable", file=sys.stderr)
+                return 2
         else:
             print("emergency stop: press Esc twice within 1 second")
-    print("listening for Hey Freefall (dry-run; Ctrl+C to stop)")
+    mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
+    print(f"listening for Hey Freefall ({mode}; Ctrl+C to stop)")
+    selected_device = args.mic_device if args.mic_device is not None else "system default"
+    print(
+        f"microphone input: {selected_device}; wake detection runs locally; speech-to-text uses {stt.name}", flush=True
+    )
+    device = args.mic_device
+    if device is not None and device.isdecimal():
+        device = int(device)
     try:
-        await session.run(mic_chunks())
+        async with aclosing(mic_chunks(device=device)) as source:
+            await session.run(source)
     except KeyboardInterrupt:
         session.stop()
         return 130
@@ -1571,6 +1646,12 @@ def build_parser() -> argparse.ArgumentParser:
     listen.add_argument("--stt", help="speech-to-text spec")
     listen.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     listen.add_argument("--wake-threshold", type=float, default=0.75)
+    listen.add_argument("--mic-device", help="microphone input device index or exact name (default: system input)")
+    listen.add_argument(
+        "--live",
+        action="store_true",
+        help="opt into guarded real input; the existing live confirmation and safety gate still apply per command",
+    )
     listen.add_argument("--quiet", action="store_true")
     listen.add_argument("--no-tap", action="store_true")
     listen.set_defaults(func=cmd_listen)
