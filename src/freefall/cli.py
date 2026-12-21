@@ -842,6 +842,28 @@ def cmd_doctor(args) -> int:
     print_report(f"Pointer lane: {point_line}", rest="  ")
     voice_line, voice_fix = voice_check(cfg)
     print_report(f"Voice (speech-to-text): {voice_line}", rest="  ")
+    from .audio.wakeword import MODEL_ENV, SHA256_ENV
+
+    wakeword_path = os.environ.get(MODEL_ENV, "").strip()
+    if not wakeword_path:
+        wakeword_line = f"not configured ({MODEL_ENV} is unset)"
+    elif not Path(wakeword_path).expanduser().is_file():
+        wakeword_line = f"model missing at {Path(wakeword_path).expanduser()}"
+    else:
+        try:
+            import importlib.util
+
+            runtime_ok = importlib.util.find_spec("openwakeword") is not None
+            numpy_ok = importlib.util.find_spec("numpy") is not None
+        except (ImportError, ValueError):
+            runtime_ok = numpy_ok = False
+        if not runtime_ok or not numpy_ok:
+            wakeword_line = "model found; runtime unavailable (install freefall[wakeword])"
+        elif os.environ.get(SHA256_ENV):
+            wakeword_line = "model and optional SHA-256 pin configured; verified when listener starts"
+        else:
+            wakeword_line = "model found; no SHA-256 pin configured"
+    print_report(f"Wake word (local): {wakeword_line}", rest="  ")
     plan_line, plan_fix = chatgpt_plan_check(cfg)
     print_report(f"ChatGPT plan: {plan_line}", rest="  ")
     print_report("Agent CLIs signed in on this Mac (their own status command only):")
