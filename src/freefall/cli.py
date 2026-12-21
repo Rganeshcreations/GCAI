@@ -1458,6 +1458,9 @@ async def _listen_async(args, cfg: Config) -> int:
     if args.live and args.no_tap:
         print("refusing --live: the emergency-stop input monitor is required", file=sys.stderr)
         return 2
+    if args.live and split_spec(cfg.provider)[0] == "fake":
+        print(f"refusing --live: {cfg.provider} is a scripted model that does not inspect the screen", file=sys.stderr)
+        return 2
     try:
         detector = OpenWakeWordDetector(threshold=args.wake_threshold)
         stt = make_stt(cfg.stt, cfg)
@@ -1514,6 +1517,10 @@ async def _listen_async(args, cfg: Config) -> int:
         monitor = UserInputMonitor(killswitch, on_kill=session.stop).start()
         if monitor.error:
             print(f"warning: {monitor.error}; use Ctrl+C to stop")
+            if args.live:
+                monitor.stop()
+                print("refusing --live: emergency-stop monitoring is unavailable", file=sys.stderr)
+                return 2
         else:
             print("emergency stop: press Esc twice within 1 second")
     mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
