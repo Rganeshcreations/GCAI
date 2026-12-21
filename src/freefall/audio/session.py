@@ -1,42 +1,64 @@
 """Persistent local wake-word session orchestration."""
 from __future__ import annotations
+
+import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
+
 from .vad import EnergyVAD
 from .wakeword import OpenWakeWordDetector
+
 SessionState = Literal["standby", "armed", "processing", "stopped"]
 CommandHandler = Callable[[bytes, int], Awaitable[None]]
 StateHandler = Callable[[SessionState], None]
+
+
 @dataclass(frozen=True)
 class SessionConfig:
     command_window_s: float = 8.0
+
     def __post_init__(self) -> None:
         if self.command_window_s <= 0:
             raise ValueError("command window must be positive")
+
+
 class PersistentWakeSession:
-    """Wait for wake phrase, capture one VAD utterance, handle, then re-arm.
+    """Drain audio continuously while commands run, then re-arm without stale audio.
+
     The source must yield mono PCM16 chunks at one stable sample rate. Microphone
     ownership, Brain construction, safety checks and emergency-stop monitoring
     remain caller-owned. A wake phrase never authorizes actions.
     """
-    def __init__(self, detector: OpenWakeWordDetector, on_command: CommandHandler, *,
-                 config: SessionConfig | None = None, on_state: StateHandler | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+
+    def __init__(
+        self,
+        detector: OpenWakeWordDetector,
+        on_command: CommandHandler,
+        *,
+        config: SessionConfig | None = None,
+        on_state: StateHandler | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.detector, self.on_command = detector, on_command
         self.config = config or SessionConfig()
         self.on_state, self.clock = on_state, clock
         self.state: SessionState = "standby"
         self._stop = False
         self._rate: int | None = None
+        self._handler_task: asyncio.Task[None] | None = None
+
     def stop(self) -> None:
+        """Request shutdown; the source should be cancelled/closed by its owner."""
         self._stop = True
+
     def _set_state(self, state: SessionState) -> None:
         if self.state != state:
             self.state = state
             if self.on_state:
                 self.on_state(state)
+
     async def run(self, chunks: AsyncIterator[tuple[bytes, int]]) -> None:
         vad: EnergyVAD | None = None
         armed_until = 0.0
@@ -50,6 +72,17 @@ class PersistentWakeSession:
                     self._rate = rate
                 elif rate != self._rate:
                     raise ValueError(f"audio sample rate changed during session ({self._rate} to {rate})")
+
+                if self.state == "processing":
+                    # Keep consuming the microphone while the handler runs. This
+                    # prevents stale audio accumulating and being replayed later.
+                    if self._handler_task is not None and self._handler_task.done():
+                        await self._handler_task
+                        self._handler_task = None
+                        self.detector.reset()
+                        self._set_state("standby")
+                    continue
+
                 if self.state == "standby":
                     if self.detector.process(pcm, rate, now=self.clock()):
                         self.detector.reset()
@@ -57,8 +90,7 @@ class PersistentWakeSession:
                         armed_until = self.clock() + self.config.command_window_s
                         self._set_state("armed")
                     continue
-                if self.state != "armed":
-                    continue
+
                 if self.clock() > armed_until:
                     vad = None
                     self._set_state("standby")
@@ -72,12 +104,14 @@ class PersistentWakeSession:
                         completed = event.pcm
                 if completed:
                     self._set_state("processing")
-                    try:
-                        await self.on_command(completed, rate)
-                    finally:
-                        vad = None
-                        self.detector.reset()
-                        self._set_state("standby")
+                    self._handler_task = asyncio.create_task(self.on_command(completed, rate))
+
+            if self._handler_task is not None:
+                await self._handler_task
+                self._handler_task = None
         finally:
+            if self._handler_task is not None and not self._handler_task.done():
+                self._handler_task.cancel()
+                await asyncio.gather(self._handler_task, return_exceptions=True)
             self.detector.reset()
             self._set_state("stopped")

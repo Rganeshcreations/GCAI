@@ -1444,6 +1444,60 @@ class _ExactArgs(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
 
 
+
+async def _listen_async(args, cfg: Config) -> int:
+    """Persistent wake-word listener. Every accepted command remains dry-run."""
+    from types import SimpleNamespace
+    from .audio import OpenWakeWordDetector, PersistentWakeSession, make_stt, mic_chunks
+    from .audio.stt import missing_key
+
+    try:
+        detector = OpenWakeWordDetector(threshold=args.wake_threshold)
+        stt = make_stt(cfg.stt, cfg)
+    except Exception as exc:
+        print(f"listen unavailable: {exc}", file=sys.stderr)
+        return 2
+    if missing_key(stt):
+        print(f"listen unavailable: no key for speech model {stt.name}", file=sys.stderr)
+        return 2
+
+    async def handle(pcm: bytes, rate: int) -> None:
+        text = (await stt.transcribe(pcm, rate)).strip()
+        if not text:
+            print("voice: no speech recognized; re-arming")
+            return
+        print(f"voice command: {text}")
+        run_args = SimpleNamespace(
+            live=False, quiet=args.quiet, capture_backend=args.capture_backend,
+            no_tap=args.no_tap, no_confirm=False, text=text, voice=False, voice_file=None,
+        )
+        await _run_async(run_args, cfg)
+
+    session = PersistentWakeSession(detector, handle)
+    print("listening for Hey Freefall (dry-run; Ctrl+C to stop)")
+    try:
+        await session.run(mic_chunks())
+    except KeyboardInterrupt:
+        session.stop()
+        return 130
+    except Exception as exc:
+        print(f"listen stopped: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def cmd_listen(args) -> int:
+    cfg = _config_from_args(args)
+    if split_spec(cfg.stt)[0] == "off":
+        print("listen requires speech-to-text; configure --stt", file=sys.stderr)
+        return 2
+    try:
+        return asyncio.run(_listen_async(args, cfg))
+    except KeyboardInterrupt:
+        print("\\nstopped")
+        return 130
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = _ExactArgs(
         prog="freefall",
@@ -1495,6 +1549,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument("--quiet", action="store_true", help="hide mapped OS events")
     r.set_defaults(func=cmd_run)
+
+    listen = sub.add_parser("listen", help="continuously listen for the local Hey Freefall wake word (dry-run only)")
+    common(listen)
+    listen.add_argument("--provider", help="vendor:model planner spec")
+    listen.add_argument("--decider", help="safety decision model")
+    listen.add_argument("--stt", help="speech-to-text spec")
+    listen.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
+    listen.add_argument("--wake-threshold", type=float, default=0.75)
+    listen.add_argument("--quiet", action="store_true")
+    listen.add_argument("--no-tap", action="store_true")
+    listen.set_defaults(func=cmd_listen)
 
     d = sub.add_parser("doctor", help="check permissions, keys and providers")
     common(d)

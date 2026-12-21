@@ -6,24 +6,29 @@ Freefall's optional detector uses [openWakeWord](https://github.com/dscripka/ope
 
 No trained "Hey Freefall" model is included. Set `FREEFALL_WAKEWORD_MODEL` to the path of a compatible custom ONNX model. The detector fails closed if the variable is unset, the model is missing, or the model cannot be loaded; it never substitutes a different phrase.
 
-Install the optional runtime from the repository root:
+Install the optional runtime and microphone support from the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[wakeword]"
+.\.venv\Scripts\python.exe -m pip install -e ".[wakeword,voice]"
 ```
 
-The dependency is pinned to openWakeWord 0.6.0. On Windows it uses ONNX Runtime. The package does not download wake-word models automatically.
+The wake-word dependency is pinned to openWakeWord 0.6.0. The package does not download wake-word models automatically.
 
-## API
+## Persistent listener
 
-`OpenWakeWordDetector` accepts mono PCM16 audio, buffers arbitrary chunk sizes into 80 ms frames at 16 kHz, applies a configurable threshold and cooldown, and returns a boolean detection result. It does not open the microphone, run STT, execute computer actions, or implement the persistent assistant lifecycle.
+After installing the dependencies and supplying a trained model:
 
-## Validation before persistent use
+```powershell
+$env:FREEFALL_WAKEWORD_MODEL = "C:\models\hey-freefall.onnx"
+freefall listen
+```
 
-Evaluate with real positive recordings and negative audio (ordinary speech, similar phrases, TV, music, fans and keyboard noise). Measure false activations per hour and missed detections for the actual microphone and environment. A wake match may only open command capture; it must never authorize computer actions. Keep Freefall in dry-run throughout testing.
+Optional settings include `--wake-threshold` (default 0.75), `--stt`, `--stt-language`, `--provider`, and `--decider`. The listener is dry-run only. Each recognized command starts a fresh Freefall run; no live input injection is exposed by this command. Press Ctrl+C to stop.
 
-## Persistent session orchestration
+## Validation
 
-`PersistentWakeSession` is an injectable state machine: standby, armed command window, processing, then standby again. It requires a stable-rate mono PCM16 stream and invokes a supplied async callback only after a wake detection and a complete EnergyVAD utterance. Invalid PCM and sample-rate changes fail explicitly.
+Evaluate with real positive recordings and negative audio (ordinary speech, similar phrases, TV, music, fans and keyboard noise). Measure false activations per hour and missed detections for the actual microphone and environment. A wake match may only open command capture; it must never authorize computer actions.
 
-This remains a lifecycle primitive, not a complete CLI assistant. The caller must own the microphone, create a fresh Brain and SafetyGate per command, keep the emergency-stop monitor alive for the whole session, and stop/close all resources on cancellation. Do not treat this module alone as permission to run live computer actions.
+`PersistentWakeSession` consumes audio continuously while a command is processed, so the microphone queue does not build up stale audio. It requires stable-rate mono PCM16 chunks and invokes the callback only after a wake detection and a complete EnergyVAD utterance. The microphone source uses a bounded newest-audio queue.
+
+The caller owns microphone lifecycle, Brain and SafetyGate construction, and emergency-stop monitoring. The CLI listener currently stops with Ctrl+C; the standard per-command Freefall run retains its existing safety monitor and confirmation behavior. Do not treat wake detection as authorization for actions.
