@@ -23,6 +23,11 @@ The operating mode is **supervised_full**:
 
 ## Existing building blocks to extend
 
+The repository already contains a substantial live-agent implementation. This workstream must audit and complete it rather than duplicate it. In particular, `src/freefall/live/agent.py` is an always-on realtime multimodal agent that consumes live audio and screen frames, exposes `act`, `find`, `check`, `say`, `draw`, and delegated `task` tools, and routes computer actions through the existing session and safety layer. `src/freefall/live/openai.py`, `gemini.py`, and `qwen.py` provide realtime backends. `src/freefall/live/resolve.py` grounds visible UI targets. The CLI and session server already contain live-session startup and lifecycle paths. These are existing capabilities, not future proposals.
+
+The main engineering question is not whether Freefall has a live agent; it does. The work is to verify the end-to-end Windows experience, connect persistent local wake-word activation to the live session safely, close lifecycle and privacy gaps, and complete product/release workflows.
+
+
 | Responsibility | Existing code to preserve and extend |
 |---|---|
 | CLI and orchestration | `src/freefall/cli.py` |
@@ -37,6 +42,10 @@ The operating mode is **supervised_full**:
 | Screen capture | `src/freefall/capture/` |
 | Desktop control | `src/freefall/act/` and `clients/` |
 | Agent service / protocol | existing brain, server, protocol and client packages |
+| Realtime multimodal agent | `src/freefall/live/agent.py`, `src/freefall/live/base.py`, `src/freefall/live/interactions.py` |
+| Realtime providers | `src/freefall/live/openai.py`, `gemini.py`, `qwen.py`, `fake.py` |
+| Screen grounding and verification | `src/freefall/live/resolve.py` and `LiveAgent` `find`/`check` tools |
+| Delegated task orchestration | `src/freefall/server/routines.py`, `src/freefall/tasks/`, live `task` tool |
 
 Before modifying any of these interfaces, add characterization tests for the current behavior.
 
@@ -155,22 +164,24 @@ Gate: baseline tests are repeatable and existing workflows are unchanged.
 
 Gate: local wake detection and voice command capture work on supported Windows hardware; no audio leaves the device before STT is invoked.
 
-### Phase 2 — desktop observation
-- Add a platform-neutral observation contract over existing capture backends.
-- Identify active app/window and display; attach timestamps and freshness.
-- Add redaction/exclusion policy and privacy indicator.
+### Phase 2 — desktop observation (existing implementation audit and completion)
+- Audit the live frame pump, frame ring, capture gate, Windows Graphics Capture, active-window binding, and UIA grounding.
+- Verify timestamps, freshness, display identity, crop behavior, excluded apps, password-field handling, and capture consent.
+- Add regression tests for stale frames, display changes, minimized/closed windows, permission loss, and sensitive content.
 
-Gate: capture works on Windows with permission/capability diagnostics and no screen is transmitted without the configured consent.
+Gate: the realtime agent observes the intended Windows desktop with explicit disclosure, fresh evidence, and tested privacy exclusions.
 
-### Phase 3 — safe action execution
-- Add typed action intents and route them through existing safety gates and native clients.
-- Add approval broker and action cancellation.
-- Add precondition and postcondition verification.
+### Phase 3 — safe action execution (existing implementation audit and completion)
+- Audit LiveAgent `act` and `draw` tool handling, command parsing, existing safety gate, native client dispatch, and user-input arbitration.
+- Verify approval prompts cover every consequential action across realtime and delegated paths.
+- Verify precondition/postcondition checks and fresh-screen verification; ensure a correction or barge-in cancels obsolete actions.
+- Add idempotency and recovery tests for interrupted or uncertain actions.
 
-Gate: dry-run remains non-injecting; live execution is opt-in; risky actions are blocked until approved.
+Gate: dry-run remains non-injecting; live execution is opt-in; risky actions are blocked until approved in every entry path.
 
-### Phase 4 — autonomous task loop
-- Add bounded planner state, step ledger, retries, evidence-based completion checks, and replanning.
+### Phase 4 — autonomous task loop (existing delegated planner audit and completion)
+- Audit `task delegate`, server routines, brain loop, task store, timeouts, repeat/stuck guards, and completion verification.
+- Verify planner state, step evidence, retry bounds, cancellation, and safe recovery across multiple apps.
 - Keep task state local and redact secrets from logs.
 
 Gate: deterministic integration fixtures prove task success, recovery, stop, and no duplicate non-idempotent actions.
