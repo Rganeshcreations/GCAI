@@ -1474,6 +1474,17 @@ async def _listen_async(args, cfg: Config) -> int:
         await _run_async(run_args, cfg)
 
     session = PersistentWakeSession(detector, handle)
+    from .act.interrupt import UserInputMonitor
+    from .safety import KillSwitch
+
+    killswitch = KillSwitch()
+    monitor = None
+    if not args.no_tap:
+        monitor = UserInputMonitor(killswitch, on_kill=session.stop).start()
+        if monitor.error:
+            print(f"warning: {monitor.error}; use Ctrl+C to stop")
+        else:
+            print("emergency stop: press Esc twice within 1 second")
     print("listening for Hey Freefall (dry-run; Ctrl+C to stop)")
     try:
         await session.run(mic_chunks())
@@ -1483,6 +1494,9 @@ async def _listen_async(args, cfg: Config) -> int:
     except Exception as exc:
         print(f"listen stopped: {exc}", file=sys.stderr)
         return 2
+    finally:
+        if monitor:
+            monitor.stop()
     return 0
 
 
