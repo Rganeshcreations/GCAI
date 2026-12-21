@@ -47,7 +47,6 @@ def test_stop_request_ends_session_cleanly():
     async def scenario():
         runner = session.PersistentWakeSession(Detector(wake_at=99), lambda *_: asyncio.sleep(0))
 
-
         async def source():
             yield b"\x00\x00" * 480, 16_000
             runner.stop()
@@ -82,7 +81,7 @@ def test_handler_error_is_propagated_and_session_stops():
         yield b"\x00\x00" * 480, 16_000
         pcm = voiced_and_silence()
         for i in range(0, len(pcm), 960):
-            yield pcm[i:i + 960], 16_000
+            yield pcm[i : i + 960], 16_000
 
     runner = session.PersistentWakeSession(Detector(), handle)
     with pytest.raises(RuntimeError, match="handler failed"):
@@ -101,7 +100,7 @@ def test_source_is_drained_while_handler_runs():
             yield b"\x00\x00" * 480, 16_000
             pcm = voiced_and_silence()
             for i in range(0, len(pcm), 960):
-                yield pcm[i:i + 960], 16_000
+                yield pcm[i : i + 960], 16_000
             # These chunks must still be consumed while the command runs.
             for _ in range(10):
                 yield b"\x00\x00" * 480, 16_000
@@ -130,7 +129,7 @@ def test_stop_cancels_in_flight_handler():
             yield b"\x00\x00" * 480, 16_000
             pcm = voiced_and_silence()
             for i in range(0, len(pcm), 960):
-                yield pcm[i:i + 960], 16_000
+                yield pcm[i : i + 960], 16_000
             await started.wait()
             runner.stop()
             yield b"\x00\x00" * 480, 16_000
