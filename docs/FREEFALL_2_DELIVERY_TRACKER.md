@@ -73,3 +73,39 @@ The current wake-word implementation expects a custom ONNX model via `FREEFALL_W
 - [ ] Full CI and CodeQL on the updated head are still pending/in progress; capture final results before release claims.
 
 The audit above is limited to the code paths and CI evidence inspected in this pass. Remaining workstreams still require full path-by-path audit, implementation and tests; this section is not a completion declaration.
+
+
+## Upstream Freefall comparison — 2026-12-21
+
+Audited [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall/tree/main), upstream main tree SHA `67d375713405aab12cea4bc5eadab121d822af71`.
+
+### Existing upstream capabilities to reuse — not new GCAI implementation tasks
+- [x] Realtime multimodal LiveAgent and OpenAI/Gemini/Qwen provider adapters: `src/freefall/live/agent.py`, `src/freefall/live/*.py`.
+- [x] Live session lifecycle, provider egress checks and local-STT/remote-Live refusal: `src/freefall/server/session.py`.
+- [x] Voice/STT/VAD/local speech stack: `src/freefall/audio/`.
+- [x] Screen frame pipeline, capture, AX/UIA/AT-SPI grounding, action and verification tools.
+- [x] Safety gates, confirmation, killswitch, delegated tasks and cancellation paths.
+- [x] Privacy/private-app capture, secure-field filtering and consent mechanisms.
+- [x] MCP server and task/status/stop tools.
+- [x] Windows and Linux native clients, installer/package and platform E2E suites (platforms documented as preview).
+- [x] macOS mic capture, device selection/fallback, Live voice, settings and privacy controls.
+- [x] Codex provider and MCP connectivity for external agents.
+
+### Genuine gaps / integration work
+- [ ] Persistent local “Hey Freefall” wake-word model and evaluated always-on detection. No production wake model or wake-word session files were found in the upstream main tree inspected.
+- [ ] Connect the GCAI wake detector to upstream `Session.live_start/live_stop` and existing `LiveAgent`, not just the ordinary planner path.
+- [ ] Single-microphone live handoff/resampling with correct PCM16 mono 24 kHz input. Upstream macOS app MicStreamer already emits 24 kHz; upstream docs say headless Windows/Linux Live does not transmit mic audio. Do not claim generic 16->24k conversion is absent from all upstream code: `src/freefall/audio/sources.py` already has a resample helper, but the wake-to-live handoff is not implemented.
+- [ ] Real-hardware Windows microphone handoff/device recovery and full GCAI integration tests.
+- [ ] Verify (not rebuild) cross-platform UIA, display/multi-monitor, AT-SPI, Wayland/PipeWire and privacy behavior in target build.
+- [ ] Add workspace-scoped repository inspection/edit/diff/test operations to Codex/MCP foundation. Existing Codex provider documented in README is restricted/read-only; this is not equivalent to a full coding agent.
+- [ ] Full cross-entrypoint approval, cancellation, race and idempotency audit.
+- [ ] Production wake model provenance, licensing and false accept/reject evaluation.
+- [ ] Integrated GCAI release validation, installer/upgrade/rollback and Windows-first real-device acceptance.
+
+### Upstream limitations to preserve in release claims
+- Upstream README calls Live mode a preview and notes OpenAI Realtime had not been run against live API in the audited snapshot.
+- Upstream README identifies Windows and Linux as preview. Windows docs describe display-scale assumptions and fixture-based E2E; do not treat hosted tests as physical-device validation.
+- The upstream headless Live client on Windows/Linux is documented as screen-only; it does not stream mic audio.
+- A local on-device STT selection disables Live when Live would send voice remotely.
+
+This comparison identifies code presence and documented behavior only. It does not prove runtime correctness of every upstream subsystem or its integration into GCAI. Each checkbox needs target-repository test evidence.
