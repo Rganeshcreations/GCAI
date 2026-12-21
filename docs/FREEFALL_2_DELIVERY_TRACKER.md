@@ -60,3 +60,16 @@ This tracker is intentionally evidence-based. Check an item only after the code,
 ## Known blocker
 
 The current wake-word implementation expects a custom ONNX model via `FREEFALL_WAKEWORD_MODEL`. The repository state inspected for this tracker does not establish that a trained “Hey Freefall” model is available. Do not claim always-on wake detection is production-ready until a licensed model is supplied or trained, packaged, checksum-verified, and tested against false-accept/false-reject datasets.
+
+
+## Independent repository audit — 2026-12-21
+
+- [x] Rechecked the open draft PR, feature branch head, handoff document and current CI jobs through GitHub.
+- [x] Confirmed `freefall listen --live` currently transcribes the command and calls the existing `_run_async` planner path; it does **not** start the server session's realtime `LiveAgent`. Direct wake-to-realtime integration remains open.
+- [x] Confirmed `Session.live_start()` already enforces provider egress and refuses remote Live audio when the local-voice-only setting is active; reuse this lifecycle rather than bypassing it.
+- [x] Confirmed `LiveAgent.feed_audio()` expects PCM16 24 kHz and the wake microphone source currently yields PCM16 16 kHz. A single-stream handoff and tested resampling are still required.
+- [x] Repaired Ruff's two reported formatting violations in `tests/test_wakeword.py` and `tests/test_wakeword_session.py` on the feature branch. The new lint job is running; do not mark lint resolved until it passes.
+- [x] Confirmed dependency-review continues to fail with GitHub API `403 Forbidden`. This is a repository/Dependency Graph permission or availability issue; it is not evidence of a dependency vulnerability. Requires repository-side investigation if it persists.
+- [ ] Full CI and CodeQL on the updated head are still pending/in progress; capture final results before release claims.
+
+The audit above is limited to the code paths and CI evidence inspected in this pass. Remaining workstreams still require full path-by-path audit, implementation and tests; this section is not a completion declaration.
