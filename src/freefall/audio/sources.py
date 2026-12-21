@@ -1,4 +1,5 @@
 """Audio sources yielding mono PCM16 chunks: WAV files and live microphone."""
+
 from __future__ import annotations
 
 import array
@@ -26,7 +27,7 @@ def read_wav(path: str | Path) -> tuple[bytes, int]:
         return data, rate
     samples = array.array("h")
     samples.frombytes(data)
-    mono = array.array("h", (sum(samples[i:i + ch]) // ch for i in range(0, len(samples), ch)))
+    mono = array.array("h", (sum(samples[i : i + ch]) // ch for i in range(0, len(samples), ch)))
     return mono.tobytes(), rate
 
 
@@ -55,7 +56,7 @@ def resample(pcm: bytes, src: int, dst: int) -> bytes:
     n = int(len(s) * dst / src)
     if src > dst > 0 and src % dst == 0:
         step = src // dst
-        return s[:n * step:step].tobytes()
+        return s[: n * step : step].tobytes()
     out = array.array("h", [0]) * n
     if 2 * src == 3 * dst:
         out[::2] = s[:-1:3]
@@ -71,7 +72,9 @@ def resample(pcm: bytes, src: int, dst: int) -> bytes:
     return out.tobytes()
 
 
-async def wav_chunks(path: str | Path, realtime: bool = True, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
+async def wav_chunks(
+    path: str | Path, realtime: bool = True, chunk_ms: int = CHUNK_MS
+) -> AsyncIterator[tuple[bytes, int]]:
     source = Path(path).expanduser() if str(path).startswith(("~/", "~" + os.sep)) else path
     try:
         pcm, rate = read_wav(source)
@@ -85,7 +88,7 @@ async def wav_chunks(path: str | Path, realtime: bool = True, chunk_ms: int = CH
     for i in range(0, len(pcm), step):
         if realtime:
             await asyncio.sleep(chunk_ms / 1000)
-        yield pcm[i:i + step], rate
+        yield pcm[i : i + step], rate
 
 
 async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
