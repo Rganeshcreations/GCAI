@@ -109,6 +109,8 @@ class PersistentWakeSession:
             if self._handler_task is not None:
                 await self._handler_task
                 self._handler_task = None
+                self.detector.reset()
+                self._set_state("standby")
         finally:
             if self._handler_task is not None and not self._handler_task.done():
                 self._handler_task.cancel()
