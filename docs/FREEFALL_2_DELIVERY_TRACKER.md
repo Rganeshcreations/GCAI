@@ -11,7 +11,7 @@ This tracker is intentionally evidence-based. Check an item only after the code,
 
 ## Baseline
 - [ ] Capture branch head and CI job results.
-- [ ] Audit the persistent wake-word CLI integration against the existing realtime `live` command and all existing command argument contracts.
+- [x] Audit the persistent wake-word CLI integration against the existing command contracts; add an explicit guarded `listen --live` path into the existing live planner.
 - [ ] Resolve Ruff formatting only in files changed by the wake-word work.
 - [ ] Investigate the Windows benchmark regression without weakening benchmark thresholds.
 - [ ] Verify audio stream cancellation and emergency-stop behavior.
@@ -19,11 +19,11 @@ This tracker is intentionally evidence-based. Check an item only after the code,
 
 ## Voice
 - [ ] Versioned activation/autonomy configuration with backwards-compatible migration and explicit connection from local wake detection into the existing realtime session.
-- [ ] Local wake-word model for “Hey Freefall”, licensed and checksummed.
-- [ ] Model setup/status diagnostics; no model file or runtime means a clear disabled state.
+- [ ] Local wake-word model for “Hey Freefall”, licensed and checksummed (no trained model or provenance supplied; optional SHA-256 pinning is implemented).
+- [x] Missing model/runtime produces a clear unavailable state; optional expected SHA-256 is validated before model loading.
 - [ ] Device selection and device-loss recovery.
 - [ ] Local wake-word loop, bounded buffering, VAD, STT handoff.
-- [ ] Interrupt, stop, and graceful microphone release.
+- [x] Wake-session cancellation and guarded live command entry are implemented; hardware-level microphone release and full emergency-stop validation remain open.
 - [ ] Optional speech output and interruption of speech output.
 - [ ] Microphone indicator and privacy controls.
 
