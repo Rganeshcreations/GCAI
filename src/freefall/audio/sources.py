@@ -121,8 +121,6 @@ async def mic_chunks(
         loop.call_soon_threadsafe(enqueue, data)
 
     blocksize = rate * chunk_ms // 1000
-    with sd.RawInputStream(
-        samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, device=device, callback=cb
-    ):
+    with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, device=device, callback=cb):
         while True:
             yield await q.get(), rate
