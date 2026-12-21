@@ -1445,11 +1445,19 @@ class _ExactArgs(argparse.ArgumentParser):
 
 
 async def _listen_async(args, cfg: Config) -> int:
-    """Persistent wake-word listener. Every accepted command remains dry-run."""
+    """Persistent local wake-word listener with dry-run by default.
+
+    --live opts into the existing guarded live planner for each recognized
+    command. The ordinary live-mode confirmation and safety gate still apply;
+    hearing the wake phrase is never consent to inject input.
+    """
     from types import SimpleNamespace
     from .audio import OpenWakeWordDetector, PersistentWakeSession, make_stt, mic_chunks
     from .audio.stt import missing_key
 
+    if args.live and args.no_tap:
+        print("refusing --live: the emergency-stop input monitor is required", file=sys.stderr)
+        return 2
     try:
         detector = OpenWakeWordDetector(threshold=args.wake_threshold)
         stt = make_stt(cfg.stt, cfg)
@@ -1467,16 +1475,18 @@ async def _listen_async(args, cfg: Config) -> int:
             return
         print(f"voice command: {text}")
         run_args = SimpleNamespace(
-            live=False,
+            live=args.live,
             quiet=args.quiet,
             capture_backend=args.capture_backend,
             no_tap=args.no_tap,
             no_confirm=False,
+            yes_live=False,
             text=text,
             voice=False,
             voice_file=None,
         )
-        await _run_async(run_args, cfg)
+        result = await _run_async(run_args, cfg)
+        print(f"wake command finished (exit={result}); re-arming")
 
     session = PersistentWakeSession(detector, handle)
     from .act.interrupt import UserInputMonitor
@@ -1490,7 +1500,8 @@ async def _listen_async(args, cfg: Config) -> int:
             print(f"warning: {monitor.error}; use Ctrl+C to stop")
         else:
             print("emergency stop: press Esc twice within 1 second")
-    print("listening for Hey Freefall (dry-run; Ctrl+C to stop)")
+    mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
+    print(f"listening for Hey Freefall ({mode}; Ctrl+C to stop)")
     try:
         await session.run(mic_chunks())
     except KeyboardInterrupt:
@@ -1576,6 +1587,11 @@ def build_parser() -> argparse.ArgumentParser:
     listen.add_argument("--stt", help="speech-to-text spec")
     listen.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     listen.add_argument("--wake-threshold", type=float, default=0.75)
+    listen.add_argument(
+        "--live",
+        action="store_true",
+        help="opt into guarded real input; the existing live confirmation and safety gate still apply per command",
+    )
     listen.add_argument("--quiet", action="store_true")
     listen.add_argument("--no-tap", action="store_true")
     listen.set_defaults(func=cmd_listen)
