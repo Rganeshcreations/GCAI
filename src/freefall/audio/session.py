@@ -48,10 +48,19 @@ class PersistentWakeSession:
         self._stop = False
         self._rate: int | None = None
         self._handler_task: asyncio.Task[None] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     def stop(self) -> None:
-        """Request shutdown; the source should be cancelled/closed by its owner."""
+        """Request shutdown and cancel in-flight async command handling.
+
+        This method may be called by the input-monitor thread. Cancellation is
+        therefore scheduled on the event loop that owns the handler task.
+        The source owner remains responsible for closing the microphone stream.
+        """
         self._stop = True
+        loop, task = self._loop, self._handler_task
+        if loop is not None and task is not None and not task.done():
+            loop.call_soon_threadsafe(task.cancel)
 
     def _set_state(self, state: SessionState) -> None:
         if self.state != state:
@@ -60,6 +69,7 @@ class PersistentWakeSession:
                 self.on_state(state)
 
     async def run(self, chunks: AsyncIterator[tuple[bytes, int]]) -> None:
+        self._loop = asyncio.get_running_loop()
         vad: EnergyVAD | None = None
         armed_until = 0.0
         try:
@@ -107,8 +117,13 @@ class PersistentWakeSession:
                     self._handler_task = asyncio.create_task(self.on_command(completed, rate))
 
             if self._handler_task is not None:
-                await self._handler_task
-                self._handler_task = None
+                try:
+                    await self._handler_task
+                except asyncio.CancelledError:
+                    if not self._stop:
+                        raise
+                finally:
+                    self._handler_task = None
                 self.detector.reset()
                 self._set_state("standby")
         finally:
@@ -116,4 +131,5 @@ class PersistentWakeSession:
                 self._handler_task.cancel()
                 await asyncio.gather(self._handler_task, return_exceptions=True)
             self.detector.reset()
+            self._loop = None
             self._set_state("stopped")
