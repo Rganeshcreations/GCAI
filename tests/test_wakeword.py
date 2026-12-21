@@ -72,8 +72,6 @@ def test_rejects_odd_pcm16_bytes(tmp_path):
     with pytest.raises(ValueError, match="whole samples"):
         detector.process(b"\x00")
 
-
-
 def test_model_sha256_is_verified_when_configured(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
     path = tmp_path / "hey_freefall.onnx"
@@ -83,7 +81,6 @@ def test_model_sha256_is_verified_when_configured(tmp_path, monkeypatch):
     detector = OpenWakeWordDetector(path, model_factory=lambda **_: FakeModel([]))
     assert detector.model_path == path
 
-
 def test_model_sha256_mismatch_fails_closed(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
     path = tmp_path / "hey_freefall.onnx"
@@ -91,7 +88,6 @@ def test_model_sha256_mismatch_fails_closed(tmp_path, monkeypatch):
     monkeypatch.setenv("FREEFALL_WAKEWORD_SHA256", "0" * 64)
     with pytest.raises(WakeWordUnavailable, match="SHA-256 does not match"):
         OpenWakeWordDetector(path, model_factory=lambda **_: FakeModel([]))
-
 
 def test_model_sha256_format_is_validated(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
