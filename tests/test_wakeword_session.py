@@ -126,13 +126,13 @@ def test_stop_cancels_in_flight_handler():
                 raise
 
         async def source():
-            yield b"\\x00\\x00" * 480, 16_000
+            yield b"\x00\x00" * 480, 16_000
             pcm = voiced_and_silence()
             for i in range(0, len(pcm), 960):
                 yield pcm[i:i + 960], 16_000
             await started.wait()
             runner.stop()
-            yield b"\\x00\\x00" * 480, 16_000
+            yield b"\x00\x00" * 480, 16_000
 
         runner.on_command = handle
         await runner.run(source())
