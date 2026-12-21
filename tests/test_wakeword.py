@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 from freefall.audio.wakeword import OpenWakeWordDetector, WakeWordUnavailable
 
@@ -69,3 +71,29 @@ def test_rejects_odd_pcm16_bytes(tmp_path):
     detector, _ = make_detector(tmp_path, [])
     with pytest.raises(ValueError, match="whole samples"):
         detector.process(b"\x00")
+
+
+
+def test_model_sha256_is_verified_when_configured(tmp_path, monkeypatch):
+    path = tmp_path / "hey_freefall.onnx"
+    payload = b"test placeholder"
+    path.write_bytes(payload)
+    monkeypatch.setenv("FREEFALL_WAKEWORD_SHA256", hashlib.sha256(payload).hexdigest())
+    detector = OpenWakeWordDetector(path, model_factory=lambda **_: FakeModel([]))
+    assert detector.model_path == path
+
+
+def test_model_sha256_mismatch_fails_closed(tmp_path, monkeypatch):
+    path = tmp_path / "hey_freefall.onnx"
+    path.write_bytes(b"untrusted model")
+    monkeypatch.setenv("FREEFALL_WAKEWORD_SHA256", "0" * 64)
+    with pytest.raises(WakeWordUnavailable, match="SHA-256 does not match"):
+        OpenWakeWordDetector(path, model_factory=lambda **_: FakeModel([]))
+
+
+def test_model_sha256_format_is_validated(tmp_path, monkeypatch):
+    path = tmp_path / "hey_freefall.onnx"
+    path.write_bytes(b"test placeholder")
+    monkeypatch.setenv("FREEFALL_WAKEWORD_SHA256", "not-a-digest")
+    with pytest.raises(WakeWordUnavailable, match="64-character hexadecimal"):
+        OpenWakeWordDetector(path, model_factory=lambda **_: FakeModel([]))
