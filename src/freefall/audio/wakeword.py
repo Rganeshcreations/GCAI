@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 import time
 from pathlib import Path
@@ -12,6 +14,7 @@ from .sources import resample
 SAMPLE_RATE = 16_000
 FRAME_SAMPLES = 1_280
 MODEL_ENV = "FREEFALL_WAKEWORD_MODEL"
+SHA256_ENV = "FREEFALL_WAKEWORD_SHA256"
 
 
 class WakeWordUnavailable(RuntimeError):
@@ -41,6 +44,19 @@ class OpenWakeWordDetector:
             raise WakeWordUnavailable(
                 f"wake-word model not found: {self.model_path}. Train or obtain a compatible custom 'Hey Freefall' ONNX model first."
             )
+        expected_sha256 = os.environ.get(SHA256_ENV, "").strip().lower()
+        if expected_sha256:
+            if len(expected_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in expected_sha256):
+                raise WakeWordUnavailable(f"{SHA256_ENV} must be a 64-character hexadecimal SHA-256 digest")
+            digest = hashlib.sha256()
+            try:
+                with self.model_path.open("rb") as model_file:
+                    for block in iter(lambda: model_file.read(1024 * 1024), b""):
+                        digest.update(block)
+            except OSError as exc:
+                raise WakeWordUnavailable(f"could not read wake-word model for checksum: {exc}") from exc
+            if not hmac.compare_digest(digest.hexdigest(), expected_sha256):
+                raise WakeWordUnavailable(f"wake-word model SHA-256 does not match {SHA256_ENV}")
         if model_factory is None:
             try:
                 from openwakeword.model import Model
