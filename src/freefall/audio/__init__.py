@@ -4,12 +4,15 @@ from .sources import mic_chunks, read_wav, wav_chunks, write_wav
 from .stt import FakeSTT, make_stt
 from .vad import EnergyVAD, rms_dbfs
 from .voice import VoiceEvent, VoicePipeline
+from .wakeword import OpenWakeWordDetector, WakeWordUnavailable
 
 __all__ = [
     "EnergyVAD",
     "FakeSTT",
     "VoiceEvent",
     "VoicePipeline",
+    "OpenWakeWordDetector",
+    "WakeWordUnavailable",
     "make_stt",
     "mic_chunks",
     "read_wav",
