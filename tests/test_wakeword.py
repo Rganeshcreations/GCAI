@@ -75,6 +75,7 @@ def test_rejects_odd_pcm16_bytes(tmp_path):
 
 
 def test_model_sha256_is_verified_when_configured(tmp_path, monkeypatch):
+    pytest.importorskip("numpy")
     path = tmp_path / "hey_freefall.onnx"
     payload = b"test placeholder"
     path.write_bytes(payload)
@@ -84,6 +85,7 @@ def test_model_sha256_is_verified_when_configured(tmp_path, monkeypatch):
 
 
 def test_model_sha256_mismatch_fails_closed(tmp_path, monkeypatch):
+    pytest.importorskip("numpy")
     path = tmp_path / "hey_freefall.onnx"
     path.write_bytes(b"untrusted model")
     monkeypatch.setenv("FREEFALL_WAKEWORD_SHA256", "0" * 64)
@@ -92,6 +94,7 @@ def test_model_sha256_mismatch_fails_closed(tmp_path, monkeypatch):
 
 
 def test_model_sha256_format_is_validated(tmp_path, monkeypatch):
+    pytest.importorskip("numpy")
     path = tmp_path / "hey_freefall.onnx"
     path.write_bytes(b"test placeholder")
     monkeypatch.setenv("FREEFALL_WAKEWORD_SHA256", "not-a-digest")
