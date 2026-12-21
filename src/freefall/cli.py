@@ -1526,7 +1526,8 @@ async def _listen_async(args, cfg: Config) -> int:
     mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
     print(f"listening for Hey Freefall ({mode}; Ctrl+C to stop)")
     try:
-        await session.run(mic_chunks())
+        async with aclosing(mic_chunks()) as source:
+            await session.run(source)
     except KeyboardInterrupt:
         session.stop()
         return 130
