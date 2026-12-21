@@ -1554,7 +1554,9 @@ async def _listen_async(args, cfg: Config) -> int:
     mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
     print(f"listening for Hey Freefall ({mode}; Ctrl+C to stop)")
     selected_device = args.mic_device if args.mic_device is not None else "system default"
-    print(f"microphone input: {selected_device}; wake detection runs locally; speech-to-text uses {stt.name}", flush=True)
+    print(
+        f"microphone input: {selected_device}; wake detection runs locally; speech-to-text uses {stt.name}", flush=True
+    )
     device = args.mic_device
     if device is not None and device.isdecimal():
         device = int(device)
