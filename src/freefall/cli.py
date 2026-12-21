@@ -1444,7 +1444,6 @@ class _ExactArgs(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
 
 
-
 async def _listen_async(args, cfg: Config) -> int:
     """Persistent wake-word listener. Every accepted command remains dry-run."""
     from types import SimpleNamespace
@@ -1468,8 +1467,14 @@ async def _listen_async(args, cfg: Config) -> int:
             return
         print(f"voice command: {text}")
         run_args = SimpleNamespace(
-            live=False, quiet=args.quiet, capture_backend=args.capture_backend,
-            no_tap=args.no_tap, no_confirm=False, text=text, voice=False, voice_file=None,
+            live=False,
+            quiet=args.quiet,
+            capture_backend=args.capture_backend,
+            no_tap=args.no_tap,
+            no_confirm=False,
+            text=text,
+            voice=False,
+            voice_file=None,
         )
         await _run_async(run_args, cfg)
 
