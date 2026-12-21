@@ -1,55 +1,42 @@
 """Persistent local wake-word session orchestration."""
 from __future__ import annotations
-
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
-
 from .vad import EnergyVAD
 from .wakeword import OpenWakeWordDetector
-
 SessionState = Literal["standby", "armed", "processing", "stopped"]
 CommandHandler = Callable[[bytes, int], Awaitable[None]]
 StateHandler = Callable[[SessionState], None]
-
-
 @dataclass(frozen=True)
 class SessionConfig:
     command_window_s: float = 8.0
-
     def __post_init__(self) -> None:
         if self.command_window_s <= 0:
             raise ValueError("command window must be positive")
-
-
 class PersistentWakeSession:
     """Wait for wake phrase, capture one VAD utterance, handle, then re-arm.
-
-    Microphone ownership, Brain construction, safety checks and emergency-stop
-    monitoring remain caller-owned. A wake phrase never authorizes actions.
+    The source must yield mono PCM16 chunks at one stable sample rate. Microphone
+    ownership, Brain construction, safety checks and emergency-stop monitoring
+    remain caller-owned. A wake phrase never authorizes actions.
     """
-
-    def __init__(self, detector: OpenWakeWordDetector, on_command: CommandHandler,
-                 *, config: SessionConfig | None = None, on_state: StateHandler | None = None,
+    def __init__(self, detector: OpenWakeWordDetector, on_command: CommandHandler, *,
+                 config: SessionConfig | None = None, on_state: StateHandler | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        self.detector = detector
-        self.on_command = on_command
+        self.detector, self.on_command = detector, on_command
         self.config = config or SessionConfig()
-        self.on_state = on_state
-        self.clock = clock
+        self.on_state, self.clock = on_state, clock
         self.state: SessionState = "standby"
         self._stop = False
-
+        self._rate: int | None = None
     def stop(self) -> None:
         self._stop = True
-
     def _set_state(self, state: SessionState) -> None:
         if self.state != state:
             self.state = state
             if self.on_state:
                 self.on_state(state)
-
     async def run(self, chunks: AsyncIterator[tuple[bytes, int]]) -> None:
         vad: EnergyVAD | None = None
         armed_until = 0.0
@@ -57,6 +44,12 @@ class PersistentWakeSession:
             async for pcm, rate in chunks:
                 if self._stop:
                     break
+                if rate <= 0 or len(pcm) % 2:
+                    raise ValueError("audio source must yield valid mono PCM16 chunks")
+                if self._rate is None:
+                    self._rate = rate
+                elif rate != self._rate:
+                    raise ValueError(f"audio sample rate changed during session ({self._rate} to {rate})")
                 if self.state == "standby":
                     if self.detector.process(pcm, rate, now=self.clock()):
                         self.detector.reset()
@@ -69,6 +62,7 @@ class PersistentWakeSession:
                 if self.clock() > armed_until:
                     vad = None
                     self._set_state("standby")
+                    self.detector.reset()
                     continue
                 if vad is None:
                     vad = EnergyVAD(rate=rate)
