@@ -22,7 +22,7 @@ This tracker is intentionally evidence-based. Check an item only after the code,
 - [ ] Local wake-word model for “Hey Freefall”, licensed and checksummed (no trained model or provenance supplied; optional SHA-256 pinning is implemented).
 - [x] Missing model/runtime produces a clear unavailable state; optional expected SHA-256 is validated before model loading.
 - [x] Explicit microphone input selection by sounddevice index or exact name; [ ] device-loss recovery.
-- [ ] Local wake-word loop, bounded buffering, VAD, STT handoff.
+- [x] Local wake-word loop, bounded microphone buffering, VAD and configured STT handoff are implemented and unit-tested; production model and hardware validation remain separate gates.
 - [x] Wake-session cancellation, guarded live command entry and deterministic microphone generator cleanup are implemented; hardware-level device-loss and full emergency-stop validation remain open.
 - [ ] Optional speech output and interruption of speech output.
 - [ ] Microphone indicator and privacy controls.
