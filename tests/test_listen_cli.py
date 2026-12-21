@@ -1,6 +1,5 @@
-from types import SimpleNamespace
-
 import asyncio
+from types import SimpleNamespace
 
 from freefall.cli import _listen_async, build_parser
 
