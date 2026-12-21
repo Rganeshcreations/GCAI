@@ -96,6 +96,7 @@ def test_source_is_drained_while_handler_runs():
         async def handle(pcm, rate):
             await asyncio.sleep(0)
             finished.set()
+
         async def source():
             yield b"\x00\x00" * 480, 16_000
             pcm = voiced_and_silence()
@@ -104,10 +105,12 @@ def test_source_is_drained_while_handler_runs():
             # These chunks must still be consumed while the command runs.
             for _ in range(10):
                 yield b"\x00\x00" * 480, 16_000
+
         runner = session.PersistentWakeSession(Detector(), handle)
         await runner.run(source())
         assert finished.is_set()
         assert runner.state == "stopped"
+
     asyncio.run(scenario())
 
 
