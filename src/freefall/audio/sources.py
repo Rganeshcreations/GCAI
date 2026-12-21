@@ -91,8 +91,14 @@ async def wav_chunks(
         yield pcm[i : i + step], rate
 
 
-async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
-    """Live microphone with a bounded newest-audio queue (never unbounded backlog)."""
+async def mic_chunks(
+    rate: int = 16000, chunk_ms: int = CHUNK_MS, device: int | str | None = None
+) -> AsyncIterator[tuple[bytes, int]]:
+    """Live microphone with a bounded newest-audio queue (never unbounded backlog).
+
+    Device is a sounddevice input index or name; None selects the system
+    default. The stream context closes when the async generator is closed.
+    """
     try:
         import sounddevice as sd
     except ImportError as exc:
@@ -115,6 +121,8 @@ async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterat
         loop.call_soon_threadsafe(enqueue, data)
 
     blocksize = rate * chunk_ms // 1000
-    with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb):
+    with sd.RawInputStream(
+        samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, device=device, callback=cb
+    ):
         while True:
             yield await q.get(), rate
