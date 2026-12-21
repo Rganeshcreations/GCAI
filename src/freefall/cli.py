@@ -1526,7 +1526,16 @@ async def _listen_async(args, cfg: Config) -> int:
         result = await _run_async(run_args, cfg)
         print(f"wake command finished (exit={result}); re-arming")
 
-    session = PersistentWakeSession(detector, handle)
+    def show_audio_state(state: str) -> None:
+        labels = {
+            "standby": "MIC ON · local wake detection · standby",
+            "armed": "MIC ON · wake phrase detected · listening for command",
+            "processing": "MIC ON · processing command · wake detection paused",
+            "stopped": "MIC OFF · listener stopped",
+        }
+        print(labels.get(state, f"MIC · {state}"), flush=True)
+
+    session = PersistentWakeSession(detector, handle, on_state=show_audio_state)
     from .act.interrupt import UserInputMonitor
     from .safety import KillSwitch
 
@@ -1544,6 +1553,8 @@ async def _listen_async(args, cfg: Config) -> int:
             print("emergency stop: press Esc twice within 1 second")
     mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
     print(f"listening for Hey Freefall ({mode}; Ctrl+C to stop)")
+    selected_device = args.mic_device if args.mic_device is not None else "system default"
+    print(f"microphone input: {selected_device}; wake detection runs locally; speech-to-text uses {stt.name}", flush=True)
     device = args.mic_device
     if device is not None and device.isdecimal():
         device = int(device)
