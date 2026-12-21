@@ -7,7 +7,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/persistent-hey-freefall]
   pull_request:
   workflow_dispatch:
 
