@@ -33,3 +33,18 @@ similar phrases, TV, music, fans and keyboard noise). Measure false
 activations per hour and missed detections for the actual microphone and
 environment. A wake match may only open command capture; it must never
 authorize computer actions. Keep Freefall in dry-run throughout testing.
+
+
+## Persistent session orchestration
+
+`PersistentWakeSession` in `freefall.audio.session` is an injectable
+state machine: standby, armed command window, processing, then standby again.
+It consumes an async PCM16 stream and invokes a supplied async callback only
+after a wake detection and a complete VAD utterance. The wake phrase itself
+does not authorize actions.
+
+This is a lifecycle primitive, not yet the complete CLI assistant. The caller
+must own the microphone, create a fresh Brain and SafetyGate per command,
+keep the emergency-stop monitor alive for the whole session, and stop/close
+all resources on cancellation. Do not treat this module alone as permission
+to run live computer actions.

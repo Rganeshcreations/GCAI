@@ -5,6 +5,7 @@ from .stt import FakeSTT, make_stt
 from .vad import EnergyVAD, rms_dbfs
 from .voice import VoiceEvent, VoicePipeline
 from .wakeword import OpenWakeWordDetector, WakeWordUnavailable
+from .session import PersistentWakeSession, SessionConfig
 
 __all__ = [
     "EnergyVAD",
@@ -13,6 +14,8 @@ __all__ = [
     "VoicePipeline",
     "OpenWakeWordDetector",
     "WakeWordUnavailable",
+    "PersistentWakeSession",
+    "SessionConfig",
     "make_stt",
     "mic_chunks",
     "read_wav",
