@@ -30,7 +30,7 @@ def test_returns_to_standby_after_real_vad_command():
         yield b"\x00\x00" * 480, 16_000
         pcm = voiced_and_silence()
         for i in range(0, len(pcm), 960):
-            yield pcm[i:i + 960], 16_000
+            yield pcm[i : i + 960], 16_000
         yield b"\x00\x00" * 480, 16_000
 
     async def handle(pcm, rate):
@@ -46,6 +46,7 @@ def test_returns_to_standby_after_real_vad_command():
 def test_stop_request_ends_session_cleanly():
     async def scenario():
         runner = session.PersistentWakeSession(Detector(wake_at=99), lambda *_: asyncio.sleep(0))
+
 
         async def source():
             yield b"\x00\x00" * 480, 16_000
@@ -92,6 +93,7 @@ def test_handler_error_is_propagated_and_session_stops():
 def test_source_is_drained_while_handler_runs():
     async def scenario():
         finished = asyncio.Event()
+
         async def handle(pcm, rate):
             await asyncio.sleep(0)
             finished.set()
@@ -108,7 +110,6 @@ def test_source_is_drained_while_handler_runs():
         assert finished.is_set()
         assert runner.state == "stopped"
     asyncio.run(scenario())
-
 
 
 def test_stop_cancels_in_flight_handler():
