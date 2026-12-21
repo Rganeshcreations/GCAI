@@ -1,19 +1,34 @@
 """Optional local wake-word detection using openWakeWord and a custom ONNX model."""
+
 from __future__ import annotations
+
 import os
 import time
 from pathlib import Path
 from typing import Any
+
 from .sources import resample
+
 SAMPLE_RATE = 16_000
 FRAME_SAMPLES = 1_280
 MODEL_ENV = "FREEFALL_WAKEWORD_MODEL"
+
+
 class WakeWordUnavailable(RuntimeError):
     """The optional wake-word runtime or configured model is unavailable."""
+
+
 class OpenWakeWordDetector:
     """Detect a configured phrase from mono PCM16 audio; never opens a microphone."""
-    def __init__(self, model_path: str | Path | None = None, *, threshold: float = 0.75,
-                 cooldown_s: float = 2.0, model_factory: Any | None = None) -> None:
+
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        *,
+        threshold: float = 0.75,
+        cooldown_s: float = 2.0,
+        model_factory: Any | None = None,
+    ) -> None:
         if not 0.0 < threshold <= 1.0:
             raise ValueError("wake-word threshold must be greater than 0 and at most 1")
         if cooldown_s < 0:
@@ -23,12 +38,16 @@ class OpenWakeWordDetector:
             raise WakeWordUnavailable(f"set {MODEL_ENV} to a trained custom 'Hey Freefall' ONNX model path")
         self.model_path = Path(configured).expanduser()
         if not self.model_path.is_file():
-            raise WakeWordUnavailable(f"wake-word model not found: {self.model_path}. Train or obtain a compatible custom 'Hey Freefall' ONNX model first.")
+            raise WakeWordUnavailable(
+                f"wake-word model not found: {self.model_path}. Train or obtain a compatible custom 'Hey Freefall' ONNX model first."
+            )
         if model_factory is None:
             try:
                 from openwakeword.model import Model
             except ImportError as exc:
-                raise WakeWordUnavailable("wake-word detection needs the optional dependency: pip install 'freefall[wakeword]'") from exc
+                raise WakeWordUnavailable(
+                    "wake-word detection needs the optional dependency: pip install 'freefall[wakeword]'"
+                ) from exc
             model_factory = Model
         try:
             self._model = model_factory(wakeword_models=[str(self.model_path)], inference_framework="onnx")
@@ -42,6 +61,7 @@ class OpenWakeWordDetector:
         self.threshold, self.cooldown_s = threshold, cooldown_s
         self._buffer = bytearray()
         self._last_detection = float("-inf")
+
     def process(self, pcm16: bytes, sample_rate: int = SAMPLE_RATE, *, now: float | None = None) -> bool:
         if sample_rate <= 0:
             raise ValueError("sample rate must be positive")
@@ -62,6 +82,7 @@ class OpenWakeWordDetector:
                 self._last_detection = clock
                 detected = True
         return detected
+
     def reset(self) -> None:
         self._buffer.clear()
         reset = getattr(self._model, "reset", None)
