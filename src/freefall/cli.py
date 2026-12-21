@@ -1544,8 +1544,11 @@ async def _listen_async(args, cfg: Config) -> int:
             print("emergency stop: press Esc twice within 1 second")
     mode = "guarded live (confirmation required for every command)" if args.live else "dry-run"
     print(f"listening for Hey Freefall ({mode}; Ctrl+C to stop)")
+    device = args.mic_device
+    if device is not None and device.isdecimal():
+        device = int(device)
     try:
-        async with aclosing(mic_chunks()) as source:
+        async with aclosing(mic_chunks(device=device)) as source:
             await session.run(source)
     except KeyboardInterrupt:
         session.stop()
@@ -1630,6 +1633,7 @@ def build_parser() -> argparse.ArgumentParser:
     listen.add_argument("--stt", help="speech-to-text spec")
     listen.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     listen.add_argument("--wake-threshold", type=float, default=0.75)
+    listen.add_argument("--mic-device", help="microphone input device index or exact name (default: system input)")
     listen.add_argument(
         "--live",
         action="store_true",
