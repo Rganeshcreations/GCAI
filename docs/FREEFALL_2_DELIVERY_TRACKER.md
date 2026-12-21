@@ -2,16 +2,23 @@
 
 This tracker is intentionally evidence-based. Check an item only after the code, tests, and CI evidence exist.
 
+## Existing realtime-agent foundation (audit before adding duplicates)
+- [x] Confirmed existing LiveAgent realtime multimodal loop and `act` / `find` / `check` / `say` / `draw` / delegated `task` tools in `src/freefall/live/agent.py`.
+- [x] Confirmed OpenAI Realtime, Gemini Live and Qwen realtime backend modules.
+- [x] Confirmed existing screen-target resolver and delegated task/service infrastructure.
+- [ ] Run end-to-end Windows live-session validation and close all discovered gaps.
+- [ ] Verify every realtime and delegated action path shares the intended safety, approval and cancellation guarantees.
+
 ## Baseline
 - [ ] Capture branch head and CI job results.
-- [ ] Audit the current wake-word CLI integration and all existing command argument contracts.
+- [ ] Audit the persistent wake-word CLI integration against the existing realtime `live` command and all existing command argument contracts.
 - [ ] Resolve Ruff formatting only in files changed by the wake-word work.
 - [ ] Investigate the Windows benchmark regression without weakening benchmark thresholds.
 - [ ] Verify audio stream cancellation and emergency-stop behavior.
 - [ ] Verify all existing CLI, desktop, protocol, and native client workflows.
 
 ## Voice
-- [ ] Versioned activation/autonomy configuration with backwards-compatible migration.
+- [ ] Versioned activation/autonomy configuration with backwards-compatible migration and explicit connection from local wake detection into the existing realtime session.
 - [ ] Local wake-word model for “Hey Freefall”, licensed and checksummed.
 - [ ] Model setup/status diagnostics; no model file or runtime means a clear disabled state.
 - [ ] Device selection and device-loss recovery.
@@ -21,25 +28,28 @@ This tracker is intentionally evidence-based. Check an item only after the code,
 - [ ] Microphone indicator and privacy controls.
 
 ## Perception
-- [ ] Platform-neutral observation schema.
-- [ ] Windows active-window and display metadata.
-- [ ] Freshness checks and screen-change evidence.
-- [ ] App exclusion and sensitive-field redaction.
-- [ ] Explicit consent and local/remote data-flow disclosure.
+- [x] Existing platform-neutral frame and capture contracts identified.
+- [x] Existing live frame pump, frame-change handling, target resolver and screen verification tools identified.
+- [ ] Validate Windows active-window/display metadata and target binding end to end.
+- [ ] Validate freshness, screen-change evidence, stale-frame rejection and capture failure recovery.
+- [ ] Audit app exclusion and sensitive-field redaction across every realtime provider path.
+- [ ] Verify explicit consent and local/remote data-flow disclosure for continuous live sessions.
 
 ## Execution
-- [ ] Typed action plan and bounded task ledger.
-- [ ] Existing native input adapters used for all input.
-- [ ] Precondition and postcondition verification.
-- [ ] Approval broker for sensitive actions.
-- [ ] Emergency stop cancels planner and prevents further dispatch.
-- [ ] Retry policy avoids duplicate non-idempotent actions.
+- [x] Existing command grammar, typed command parser, native input adapters and safety gate identified.
+- [x] Existing live `act` tool, delegated task tool, task store and completion verifier identified.
+- [ ] Verify bounded typed plans and task ledger across realtime and delegated workflows.
+- [ ] Verify preconditions and postconditions are checked with fresh screen evidence.
+- [ ] Verify approval broker covers sensitive actions in every live and delegated path.
+- [ ] Verify emergency stop cancels realtime tools, planner work, audio streams and further dispatch.
+- [ ] Verify retry/replan policy avoids duplicate non-idempotent actions.
 
 ## Developer agent
-- [ ] Repository/workspace authorization.
-- [ ] Read, search, edit, and test tools.
-- [ ] Diff review and test evidence.
-- [ ] Approval before push, publish, merge, install, or destructive cleanup.
+- [ ] Audit existing developer-agent and MCP/repository capabilities before adding a parallel implementation.
+- [ ] Verify repository/workspace authorization and filesystem boundaries.
+- [ ] Verify read, search, edit, and test tools operate only in authorized workspaces.
+- [ ] Verify diff review and reproducible test evidence.
+- [ ] Require approval before push, publish, merge, install, credential access, or destructive cleanup.
 
 ## Release
 - [ ] Windows-first UI and onboarding.
