@@ -93,67 +93,78 @@ The following changes are present in the feature branch at the snapshot commit. 
 
 Existing repository foundations (not newly created by this feature branch) include the realtime multimodal `LiveAgent`, OpenAI/Gemini/Qwen backends, screen frame pump and resolver, action tools such as `act`, `find`, `check`, `say`, `draw` and delegated `task`, server sessions/task store, native clients and platform adapters. Verify exact behavior and safety coverage in code.
 
-## 4. Remaining implementation and verification work
+## 4. Remaining implementation and verification work — compared with upstream Freefall
 
-These are the known open workstreams. Claude must inspect each and split it into small PR-sized commits where practical. Do not mark a task complete merely because a class or interface exists.
+**Upstream reference audited:** [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), branch `main`, tree `67d375713405aab12cea4bc5eadab121d822af71` (snapshot 2026-12-21). The upstream project already implements much of the desktop-agent foundation. Do not recreate those capabilities in GCAI. Integrate the upstream implementations or preserve the equivalent current GCAI code, then test the actual target-platform path.
 
-### P0 — unblock correctness and CI
+### 4.1 Already implemented upstream — reuse, port or verify integration
 
-- [ ] Fix the current Ruff format failure in `tests/test_wakeword.py` and `tests/test_wakeword_session.py`; run `make ci-lint` and verify the entire repository passes.
-- [ ] Investigate dependency-review failure. The latest observed failure is GitHub API `403 Forbidden` from dependency-review, not evidence of a vulnerable dependency. Determine whether repository permissions/configuration can be fixed safely; document if an administrator action is required.
-- [ ] Wait for and inspect every CI job and CodeQL result on the latest commit. Fix code/test failures; do not treat cancelled or in-progress runs as passing.
-- [ ] Run the full Python, Rust, Swift, Windows, macOS and Linux checks available in CI. Preserve existing test coverage and thresholds.
+| Capability | Upstream evidence | GCAI action |
+|---|---|---|
+| Realtime multimodal LiveAgent | `src/freefall/live/agent.py` | Reuse; keep one agent and provider resolution path |
+| OpenAI Realtime, Gemini Live, Qwen backends | `src/freefall/live/{openai,gemini,qwen}.py` | Reuse supported providers; retain documented experimental status where applicable |
+| Voice input, VAD, STT, local STT | `src/freefall/audio/{voice,vad,stt,local_speech}.py` | Reuse; do not add another transcription stack |
+| Live screen frames and capture ring | `src/freefall/server/session.py`, `src/freefall/capture/` | Reuse; verify frame freshness and desktop scope |
+| Accessibility grounding | `src/freefall/live/resolve.py`, native AX/UIA/AT-SPI backends | Reuse; validate Windows and Linux separately |
+| Action execution and verification | `LiveAgent` tools `act/find/check/say/draw/task`, command parser and executor | Reuse; add tests for required scenarios, not duplicate tools |
+| Approval and safety gate | `src/freefall/safety/gate.py`, `clients/core/src/safety.rs` | Reuse; audit all new entry points through it |
+| Emergency stop and speech interruption | `src/freefall/safety/killswitch.py`, LiveAgent cancellation and spoken stop | Reuse; test end-to-end across audio, planner, Live and delegated jobs |
+| Task store and delegation | `src/freefall/tasks/`, `src/freefall/server/session.py`, `LiveAgent.tool_task` | Reuse; verify cancel/reconnect/idempotency behavior |
+| Privacy, secure fields and consent | `src/freefall/privacy.py`, `clients/core/src/privacy.rs`, `clients/core/src/consent.rs`, app Settings | Reuse; verify parity across all providers and platforms |
+| MCP server | `src/freefall/mcp/__init__.py` | Reuse authenticated/local MCP tools; do not replace with a second MCP server |
+| Windows client and MSI | `clients/windows/` | Reuse; upstream documents preview limitations and device/display assumptions |
+| Linux client and AppImage | `clients/linux/` | Reuse; validate X11/Wayland and AT-SPI/PipeWire paths |
+| App voice/mic/privacy UI | `app/Sources/FreefallClient/Audio.swift`, `app/Sources/FreefallApp/SettingsView.swift` | Reuse existing settings, mic selection, permission and disclosure UX |
+| Developer integrations | Codex provider, Codex sign-in path and MCP integration in README | Extend only the missing repository workspace read/edit/test/diff controls; Codex provider is documented as restricted/read-only, not a full coding agent |
 
-### P0 — wake-to-realtime integration
+### 4.2 Genuine remaining implementation and verification
 
-- [ ] Trace the complete `freefall listen` path and `Session.live_start/live_stop` lifecycle.
-- [ ] Design and implement a single-owner microphone pipeline: local wake detection while idle, then safe handoff into realtime voice after activation.
-- [ ] Correctly convert/resample captured 16 kHz PCM to the LiveAgent's expected 24 kHz format, with tests for sample count, channel format, clipping/overflow and cancellation.
-- [ ] Ensure no parallel microphone streams, unbounded buffers or leaked tasks.
-- [ ] Define and enforce the explicit consent/configuration gate for sending microphone audio to a remote realtime provider. Local wake detection must remain local. Never silently change the configured privacy mode.
-- [ ] Return cleanly to local standby after the realtime turn ends; verify repeated activation, timeout, provider failure and user interruption.
-- [ ] Use existing server/session lifecycle and provider resolution. Do not bypass safety gates or create a second realtime agent.
+#### P0 — GCAI integration and CI
 
-### P0 — safety, approvals and stop behavior
+- [ ] Audit GCAI code against upstream by subsystem and record exact equivalent paths; reuse upstream code where license and compatibility permit.
+- [ ] Resolve current GCAI CI failures/pending jobs and the dependency-review 403; inspect latest CodeQL findings, including the `numpy_ok` unused-variable alert.
+- [ ] Fix the Windows benchmark regression from the prior CI run without lowering thresholds.
+- [ ] Add a dependency provenance/license record for any upstream code ported; the upstream repository is MIT-licensed, but review each bundled dependency/model separately.
 
-- [ ] Audit every realtime and delegated action path for a shared approval policy.
-- [ ] Require explicit approval for sending/publishing, purchases/payments/financial actions, deleting or overwriting important data, installs, external sharing, credentials, security changes, Git push/merge and other consequential actions.
-- [ ] A wake phrase or ordinary spoken command must never satisfy an approval prompt.
-- [ ] Verify emergency stop cancels planner work, realtime tool calls, delegated tasks, audio capture/output, queued commands and future dispatch. It should prevent new work after activation and release microphone/hooks where possible.
-- [ ] Verify retries/replans cannot duplicate non-idempotent actions. Use idempotency or explicit confirmation where needed.
-- [ ] Test cancellation races, provider disconnect, app close, device removal and task timeout.
+#### P0 — Persistent local wake-word and Live handoff
 
-### P1 — perception and desktop reliability
+- [ ] Implement/evaluate a local “Hey Freefall” wake detector; the upstream tree inspected contains voice/PTT/Live but no established production wake-word model or persistent wake-listener feature.
+- [ ] Preserve the existing upstream `Session.live_start/live_stop` lifecycle and `LiveAgent`; connect wake activation to it rather than routing only into the normal CLI planner.
+- [ ] Use a single microphone owner. The upstream app's `MicStreamer` emits mono PCM16 24 kHz; upstream headless Windows/Linux Live is documented as screen-only and does not stream mic audio. GCAI's wake listener uses 16 kHz. Design a tested same-stream handoff/resample path for the actual target client; do not open competing streams.
+- [ ] Retain upstream egress checks, local-speech refusal for remote Live, user disclosure and explicit consent before remote audio transmission.
+- [ ] Return to local wake standby after each Live session; test reactivation, silence/timeouts, provider failure, reconnect, barge-in and stop.
+- [ ] Add a licensed/trained wake model with provenance, checksum and false-accept/false-reject, noise, latency and CPU evaluation. Until then, always-on wake activation is not production-ready.
 
-- [ ] Validate Windows active-window/display metadata, screen capture, target grounding and coordinate mapping end-to-end.
-- [ ] Reject stale frames and verify postconditions against fresh evidence.
-- [ ] Audit sensitive-field masking, app exclusion and privacy redaction across all provider paths (not just one backend).
-- [ ] Verify capture failure, display changes, lock screen, secure fields and permission revocation fail safely.
-- [ ] Audit microphone device-loss recovery and reinitialization on Windows.
+#### P0 — Cross-component safety verification (mostly existing code)
 
-### P1 — user experience and voice
+- [ ] Trace every GCAI entry point (wake, CLI, Live, MCP, delegated task, developer agent) through the existing safety gate and approval broker.
+- [ ] Verify spoken wake/command cannot approve sending, purchases/payments, deletion/overwrite, installs, credential/security changes, external sharing or Git push/merge.
+- [ ] Verify Esc/emergency stop cancels microphone capture, Live provider, active tool calls, planner, delegated tasks and queued dispatch; verify no new work starts after stop.
+- [ ] Test race/reconnect behavior and idempotency so retried tool calls cannot duplicate sensitive actions.
 
-- [ ] Provide clear desktop microphone/listening/processing indicators and an always-available global disable/stop control.
-- [ ] Ensure onboarding/settings clearly disclose what stays local and what is sent to which provider, and obtain consent before remote audio/screen transmission.
-- [ ] Verify spoken response, interruption/barge-in, speech stop and voice settings; reuse existing speech implementation.
-- [ ] Ensure the app handles missing microphone permission, unavailable devices and provider failures with actionable messages.
+#### P1 — Windows/Linux production validation (do not rebuild available clients)
 
-### P1 — developer agent
+- [ ] Run upstream and GCAI Windows real-desktop UIA/capture/hooks E2E; upstream provides `clients/windows/tests/e2e_windows.rs` gated by `FREEFALL_WINDOWS_E2E=1` and a Windows CI runner.
+- [ ] Validate microphone input/handoff and device-loss recovery on real Windows hardware. The upstream app settings fall back to default when a selected microphone disappears; verify actual behavior on the GCAI integration route.
+- [ ] Validate Windows display scaling/multi-monitor coordinates, focus/takeover, sleep/resume, lock screen and permission revocation.
+- [ ] Run Linux X11 and Wayland/PipeWire/portal E2E with AT-SPI; preserve unsupported-backend behavior and actionable diagnostics.
+- [ ] Confirm secure-field masking, private-app capture and data-flow disclosure on each provider and OS.
 
-- [ ] Audit existing MCP/repository/developer-agent capabilities first.
-- [ ] Implement or complete workspace-scoped repository inspection, search, planning, editing, diff review, test execution and failure diagnosis.
-- [ ] Enforce filesystem/workspace authorization and prevent path traversal or access outside the approved workspace.
-- [ ] Keep credentials out of logs, prompts, test artifacts and commits.
-- [ ] Require approval for push, merge, publish, destructive cleanup, install, credential access and security-sensitive changes.
-- [ ] Produce reproducible test evidence and a concise completion report.
+#### P1 — Developer agent extension
 
-### P2 — model and release readiness
+- [ ] Reuse MCP, task store, Codex/provider selection and existing approval framework.
+- [ ] Implement only missing scoped-repository capabilities: repository status/tree/read/search, bounded file edits, diff preview/review, allowlisted test/build commands and structured failure analysis.
+- [ ] Enforce workspace root boundaries, symlink/path traversal protection, command allowlists and secret redaction.
+- [ ] Require explicit approval for dependency installation, credential access, destructive cleanup, network publishing, Git push and merge.
+- [ ] Add isolated fixture repositories and tests for path escape, symlink escape, malicious repo instructions, secret leakage and approval bypass.
 
-- [ ] Obtain or train a legitimate “Hey Freefall” wake model with documented provenance, license and evaluation dataset. Do not invent model weights or use fabricated voice samples.
-- [ ] Measure false accepts/false rejects, noise robustness, latency and CPU use across representative microphones. Document thresholds and limitations.
-- [ ] Package model assets only after licensing, provenance, checksum and distribution review.
-- [ ] Complete cross-platform regression, Windows-first onboarding, installer, upgrade, rollback and release acceptance.
-- [ ] Test actual Windows hardware: microphone, display capture, active-window targeting, app control, interruption, emergency stop, sleep/resume and device removal.
+#### P2 — Release acceptance
+
+- [ ] Re-run complete upstream-compatible Python/Rust/Swift/Windows/Linux validation on the integrated GCAI head.
+- [ ] Complete installer, upgrade, rollback and Windows-first onboarding tests.
+- [ ] Complete real-device wake-model and audio evaluation separately from hosted CI.
+- [ ] Produce a release report containing code evidence, test commands/results, CI links, known platform limitations and explicit blockers.
+
 
 ---
 
